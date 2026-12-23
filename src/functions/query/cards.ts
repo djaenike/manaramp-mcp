@@ -573,6 +573,8 @@ async function finalize(
   return docs.map((doc) => toSummary(doc, priceSource, tokensById, pinned(doc._id), preferredPrinting));
 }
 
+const ALCHEMY_REBALANCE_EXCLUSION = { name: { $not: /^A-/ } };
+
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -614,8 +616,11 @@ const TRIGGER_EVENT_NAMES = Object.keys(TRIGGER_EVENTS);
 
 /** The Mongo filter for a (non-batch-lookup) search -- shared by queryCards and fill_deck_plan's
  *  per-slot candidate queries (2026-09-27) so the two can never disagree on what a filter means. */
-function buildCardQuery(filters: QueryCardsFilters): Record<string, unknown> {
+function buildCardQuery(filters: QueryCardsFilters, topLevel = true): Record<string, unknown> {
   const query: Record<string, unknown> = {};
+  // Arena-only Alchemy rebalances ("A-Manticore") are never surfaced (2026-12-23): digital-only, no
+  // paper price, often no working image. $and so it can't collide with name_contains/exclude_names.
+  if (topLevel) query.$and = [ALCHEMY_REBALANCE_EXCLUSION];
 
   if (filters.name_contains) {
     query.name = { $regex: filters.name_contains, $options: "i" };
@@ -710,7 +715,7 @@ function buildCardQuery(filters: QueryCardsFilters): Record<string, unknown> {
     query._id = { $nin: filters.exclude_oracle_ids };
   }
   if (filters.nor?.length) {
-    query.$nor = filters.nor.map((f) => buildCardQuery({ ...f, nor: undefined, exclude_oracle_ids: undefined, exclude_names: undefined }));
+    query.$nor = filters.nor.map((f) => buildCardQuery({ ...f, nor: undefined, exclude_oracle_ids: undefined, exclude_names: undefined }, false));
   }
   return query;
 }
@@ -729,7 +734,7 @@ async function queryCards(
 
   if (filters.names?.length) {
     const regexes = filters.names.map((n) => new RegExp(`^${escapeRegex(n)}$`, "i"));
-    const docs = await db.collection<MongoCardDoc>("cards").find({ name: { $in: regexes } }).toArray();
+    const docs = await db.collection<MongoCardDoc>("cards").find({ name: { $in: regexes }, $and: [ALCHEMY_REBALANCE_EXCLUSION] }).toArray();
     return finalize(db, docs, priceSource, pinned, preferredPrinting);
   }
   if (filters.oracle_ids?.length) {
@@ -737,7 +742,7 @@ async function queryCards(
     return finalize(db, docs, priceSource, pinned, preferredPrinting);
   }
   if (filters.arena_grp_ids?.length) {
-    const docs = await db.collection<MongoCardDoc>("cards").find({ arena_grp_ids: { $in: filters.arena_grp_ids } }).toArray();
+    const docs = await db.collection<MongoCardDoc>("cards").find({ arena_grp_ids: { $in: filters.arena_grp_ids }, $and: [ALCHEMY_REBALANCE_EXCLUSION] }).toArray();
     return finalize(db, docs, priceSource, pinned, preferredPrinting);
   }
 

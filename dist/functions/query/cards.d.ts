@@ -331,7 +331,7 @@ interface CardSummary {
 declare const TRIGGER_EVENT_NAMES: string[];
 /** The Mongo filter for a (non-batch-lookup) search -- shared by queryCards and fill_deck_plan's
  *  per-slot candidate queries (2026-09-27) so the two can never disagree on what a filter means. */
-declare function buildCardQuery(filters: QueryCardsFilters): Record<string, unknown>;
+declare function buildCardQuery(filters: QueryCardsFilters, topLevel?: boolean): Record<string, unknown>;
 /** The one canonical query against manaramp's `cards` collection -- see file header. `priceSource`
  *  (2026-09-21, defaults to 'cardkingdom' for callers that don't pass one -- no behavior change for
  *  them) resolves each result's CardSummary.price_usd to the calling account's own preference; see

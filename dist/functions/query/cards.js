@@ -129,6 +129,7 @@ async function finalize(db, docs, priceSource, pinned, preferredPrinting = "most
   const tokensById = await resolveTokenScripts(db, docs);
   return docs.map((doc) => toSummary(doc, priceSource, tokensById, pinned(doc._id), preferredPrinting));
 }
+const ALCHEMY_REBALANCE_EXCLUSION = { name: { $not: /^A-/ } };
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -160,8 +161,9 @@ const TRIGGER_EVENTS = {
   combat: { "trigger.mode": "Phase", "trigger.conditions.Phase.type": { $regex: "Combat", $options: "i" } }
 };
 const TRIGGER_EVENT_NAMES = Object.keys(TRIGGER_EVENTS);
-function buildCardQuery(filters) {
+function buildCardQuery(filters, topLevel = true) {
   const query = {};
+  if (topLevel) query.$and = [ALCHEMY_REBALANCE_EXCLUSION];
   if (filters.name_contains) {
     query.name = { $regex: filters.name_contains, $options: "i" };
   }
@@ -239,7 +241,7 @@ function buildCardQuery(filters) {
     query._id = { $nin: filters.exclude_oracle_ids };
   }
   if (filters.nor?.length) {
-    query.$nor = filters.nor.map((f) => buildCardQuery({ ...f, nor: void 0, exclude_oracle_ids: void 0, exclude_names: void 0 }));
+    query.$nor = filters.nor.map((f) => buildCardQuery({ ...f, nor: void 0, exclude_oracle_ids: void 0, exclude_names: void 0 }, false));
   }
   return query;
 }
@@ -247,7 +249,7 @@ async function queryCards(db, filters, priceSource = DEFAULT_PRICE_SOURCE, prefe
   const pinned = (id) => filters.printing_preferences?.[id];
   if (filters.names?.length) {
     const regexes = filters.names.map((n) => new RegExp(`^${escapeRegex(n)}$`, "i"));
-    const docs2 = await db.collection("cards").find({ name: { $in: regexes } }).toArray();
+    const docs2 = await db.collection("cards").find({ name: { $in: regexes }, $and: [ALCHEMY_REBALANCE_EXCLUSION] }).toArray();
     return finalize(db, docs2, priceSource, pinned, preferredPrinting);
   }
   if (filters.oracle_ids?.length) {
@@ -255,7 +257,7 @@ async function queryCards(db, filters, priceSource = DEFAULT_PRICE_SOURCE, prefe
     return finalize(db, docs2, priceSource, pinned, preferredPrinting);
   }
   if (filters.arena_grp_ids?.length) {
-    const docs2 = await db.collection("cards").find({ arena_grp_ids: { $in: filters.arena_grp_ids } }).toArray();
+    const docs2 = await db.collection("cards").find({ arena_grp_ids: { $in: filters.arena_grp_ids }, $and: [ALCHEMY_REBALANCE_EXCLUSION] }).toArray();
     return finalize(db, docs2, priceSource, pinned, preferredPrinting);
   }
   const query = buildCardQuery(filters);
