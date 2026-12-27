@@ -44,19 +44,19 @@ declare const inputSchema: {
         use_synergies: z.ZodOptional<z.ZodBoolean>;
         use_combos: z.ZodOptional<z.ZodBoolean>;
     }, "strip", z.ZodTypeAny, {
+        theme?: string | undefined;
         colors?: string[] | undefined;
         max_price_usd?: number | undefined;
         bracket?: number | undefined;
-        theme?: string | undefined;
         restrictions?: string | undefined;
         build_style?: "original" | "community" | undefined;
         use_synergies?: boolean | undefined;
         use_combos?: boolean | undefined;
     }, {
+        theme?: string | undefined;
         colors?: string[] | undefined;
         max_price_usd?: number | undefined;
         bracket?: number | undefined;
-        theme?: string | undefined;
         restrictions?: string | undefined;
         build_style?: "original" | "community" | undefined;
         use_synergies?: boolean | undefined;

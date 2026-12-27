@@ -36,7 +36,7 @@ interface ComboDoc {
   pieces: string[];
   color_identity: string[];
   result: string | null;
-  steps: string[] | null;
+  steps?: string[] | null;
   mana_value_needed: number | null;
   mana_needed: string | null;
   speed: string | null;
@@ -69,6 +69,14 @@ interface ComboResult {
   /** Always "fast" or "slow" -- falls all the way back to the total_cmc-based classification if
    *  neither mana_value_needed nor a legacy stored speed is available, never null. */
   speed: "fast" | "slow";
+}
+
+/** Steps are `result` split on newlines (Spellbook's description is already one step per line) -- no
+ *  longer stored separately. Falls back to a legacy stored `steps`; a single-line result yields null. */
+function stepsFromResult(result: string | null | undefined, legacy?: string[] | null): string[] | null {
+  if (legacy?.length) return legacy;
+  const lines = (result ?? "").split("\n").filter(Boolean);
+  return lines.length > 1 ? lines : null;
 }
 
 function norm(name: string): string {
@@ -110,7 +118,7 @@ async function queryCombos(db: Db, card_names: string[], limit?: number): Promis
       id: v._id,
       pieces: v.pieces_names,
       result: v.result,
-      steps: v.steps,
+      steps: stepsFromResult(v.result, v.steps),
       permalink: v.spellbook_url,
       total_cmc: totalCmc,
       unresolved_piece_names: unresolvedPieceNames,

@@ -1,4 +1,9 @@
 import { queryCards } from "./cards.js";
+function stepsFromResult(result, legacy) {
+  if (legacy?.length) return legacy;
+  const lines = (result ?? "").split("\n").filter(Boolean);
+  return lines.length > 1 ? lines : null;
+}
 function norm(name) {
   return name.trim().toLowerCase();
 }
@@ -20,7 +25,7 @@ async function queryCombos(db, card_names, limit) {
       id: v._id,
       pieces: v.pieces_names,
       result: v.result,
-      steps: v.steps,
+      steps: stepsFromResult(v.result, v.steps),
       permalink: v.spellbook_url,
       total_cmc: totalCmc,
       unresolved_piece_names: unresolvedPieceNames,
