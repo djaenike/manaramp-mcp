@@ -19,6 +19,7 @@ import 'mongodb';
 declare const inputSchema: {
     deck_id: z.ZodString;
     commander: z.ZodOptional<z.ZodString>;
+    partner: z.ZodOptional<z.ZodString>;
     remove: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
     add: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
     add_search: z.ZodOptional<z.ZodArray<z.ZodObject<{

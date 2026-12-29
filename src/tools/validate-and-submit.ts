@@ -41,7 +41,7 @@ const inputSchema = {
     .array(z.object({ out: z.string().optional(), in: z.string().optional() }))
     .optional()
     .describe("{ out, in } replaces (keeps the quantity), out alone removes, in alone adds 1."),
-  decklist_text: z.string().optional().describe("Or a full decklist: 'Commander' section, blank line, 'Deck' section, '<qty> <name>' lines."),
+  decklist_text: z.string().optional().describe("Or a full decklist: 'Commander' section (two lines for a Partner / Background / Doctor's companion pair), blank line, 'Deck' section, '<qty> <name>' lines."),
   submit: z.boolean().optional().describe("true saves it (needs deck_name, wincon_summary, general_strategy); default false only checks."),
   deck_id: z.string().optional().describe("With submit: update this deck in place."),
   deck_name: z.string().optional(),

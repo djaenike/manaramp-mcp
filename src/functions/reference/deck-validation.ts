@@ -12,6 +12,7 @@
  */
 
 import type { CardSummary } from "../query/cards.js";
+import { commanderSlotIssues } from "./commander-pairing.js";
 
 interface DeckEntry {
   qty: number;
@@ -183,6 +184,10 @@ function validateDeck(cards: CardSummary[], commander_names: string[], deck_entr
 
   const issues: string[] = [];
   if (sizeWarning) issues.push(sizeWarning);
+  // Commander slot (2026-12-29): can this card lead a deck, and if there are two, may they be paired
+  // (Partner / Partner with / Friends forever / Background / Doctor's companion).
+  const commanderCards = commander_names.map((n) => cardByName.get(n.toLowerCase())).filter((c): c is CardSummary => !!c);
+  issues.push(...commanderSlotIssues(commanderCards));
   if (duplicateViolations.length) {
     issues.push(`Singleton violations: ${duplicateViolations.map((d) => `${d.name} x${d.qty}`).join(", ")}`);
   }

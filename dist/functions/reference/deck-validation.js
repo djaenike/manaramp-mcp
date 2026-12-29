@@ -1,3 +1,4 @@
+import { commanderSlotIssues } from "./commander-pairing.js";
 function combinations(n, k) {
   if (k < 0 || k > n) return 0;
   k = Math.min(k, n - k);
@@ -93,6 +94,8 @@ function validateDeck(cards, commander_names, deck_entries) {
   }
   const issues = [];
   if (sizeWarning) issues.push(sizeWarning);
+  const commanderCards = commander_names.map((n) => cardByName.get(n.toLowerCase())).filter((c) => !!c);
+  issues.push(...commanderSlotIssues(commanderCards));
   if (duplicateViolations.length) {
     issues.push(`Singleton violations: ${duplicateViolations.map((d) => `${d.name} x${d.qty}`).join(", ")}`);
   }

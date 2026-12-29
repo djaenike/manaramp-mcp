@@ -7,9 +7,11 @@ import { toBriefPlanCard } from "../functions/query/card-view.js";
 import { pushDeck } from "../functions/push/deck.js";
 import { analyzeDecklist, toDecklistText } from "./shared/deck-analysis.js";
 import { FORMAT_RULES } from "../functions/reference/deck-plan-guide-data.js";
+import { canBeCommander, commanderSlotIssues } from "../functions/reference/commander-pairing.js";
 const inputSchema = {
   deck_id: z.string().describe("The deck to edit (from read_deck, or a submit's deck_id)."),
   commander: z.string().optional().describe("Swap to this commander, keeping the cards that still fit its color identity (off-identity cards are removed and listed). Pair with add_search to refill the gaps."),
+  partner: z.string().optional().describe("Second commander: Partner, 'Partner with', Friends forever, Choose a Background + a Background, or Doctor's companion + a Doctor. The pair is checked and rejected if it isn't legal. Pass 'none' to drop the current second commander."),
   remove: z.array(z.string()).optional().describe("Card names to take out entirely."),
   add: z.array(z.string()).optional().describe("Card names to add (1 each; '3 Mountain' for multiples)."),
   add_search: z.array(z.object({ count: z.number().int().min(1).max(30), sort: z.enum(["varied", "cmc", "price"]).optional(), ...filterShape })).optional().describe("Server-picked additions: { count, ...query_cards filters } -- e.g. { count: 3, roles_any: ['removal'], max_price_usd: 5 }. Colors, legality and the deck's stored constraints apply automatically."),
@@ -46,19 +48,28 @@ const editDeckTool = {
     }
     const removed = [];
     const notes = [];
+    const dropPartner = !!args.partner && /^(none|remove|-)$/i.test(args.partner.trim());
+    let partnerCard;
+    if (args.partner && !dropPartner) {
+      if (!rules.commander) return text(`${deck.format} has no commander.`);
+      partnerCard = (await queryCards(ctx.readDb, { names: [args.partner] }, priceSource, preferredPrinting))[0];
+      if (!partnerCard) return text(`Partner '${args.partner}' wasn't found -- check the exact name.`);
+    }
     let newIdentity = null;
     let offIdentity = [];
+    let swappedCommander;
     if (args.commander) {
       if (!rules.commander) return text(`${deck.format} has no commander.`);
       const cmd = (await queryCards(ctx.readDb, { names: [args.commander] }, priceSource, preferredPrinting))[0];
       if (!cmd) return text(`Commander '${args.commander}' wasn't found -- check the exact name.`);
-      const canLead = /legendary.*creature/i.test(cmd.type_line) || /can be your commander/i.test(cmd.oracle_text ?? "");
+      const canLead = canBeCommander(cmd);
       if (!canLead) return text(`${cmd.name} can't be a commander (not a legendary creature and no "can be your commander").`);
       if (!commanderNames.includes(cmd.name)) {
         removed.push(...commanderNames.map((n) => `${n} (was commander)`));
         commanderNames = [cmd.name];
         entries.delete(cmd.name.toLowerCase());
-        newIdentity = cmd.color_identity;
+        swappedCommander = cmd;
+        newIdentity = [.../* @__PURE__ */ new Set([...cmd.color_identity, ...partnerCard?.color_identity ?? []])];
         const allowed = new Set(newIdentity);
         for (const c of current) {
           if (commanderIds.includes(c.oracle_id)) continue;
@@ -70,6 +81,22 @@ const editDeckTool = {
         }
         removed.push(...offIdentity);
       }
+    }
+    if (dropPartner && commanderNames.length > 1) {
+      removed.push(`${commanderNames[1]} (was second commander)`);
+      commanderNames = [commanderNames[0]];
+      const first = swappedCommander ?? current.find((c) => c.name === commanderNames[0]);
+      newIdentity = first?.color_identity ?? newIdentity;
+      notes.push("Dropped the second commander -- its colors no longer count, so check consistency_issues for cards now outside the identity.");
+    } else if (partnerCard) {
+      if (!rules.commander) return text(`${deck.format} has no commander.`);
+      const first = swappedCommander ?? current.find((c) => c.name === commanderNames[0]);
+      if (!first) return text("Set a commander first, then add the partner.");
+      const slotIssues = commanderSlotIssues([first, partnerCard]);
+      if (slotIssues.length) return text(slotIssues.join(" "));
+      commanderNames = [first.name, partnerCard.name];
+      entries.delete(partnerCard.name.toLowerCase());
+      newIdentity = [.../* @__PURE__ */ new Set([...first.color_identity, ...partnerCard.color_identity])];
     }
     for (const n of args.remove ?? []) {
       const hit = entries.get(n.toLowerCase());
@@ -135,7 +162,7 @@ const editDeckTool = {
     if (offIdentity.length && !args.add_search?.length) {
       notes.push(`Swapping commanders removed ${offIdentity.length} off-color card(s) -- the deck is short until you add replacements (add_search).`);
     }
-    if (!added.length && !removed.length && !args.constraints && !args.deck_name && !args.wincon_summary && !args.general_strategy) {
+    if (!added.length && !removed.length && !args.partner && !args.constraints && !args.deck_name && !args.wincon_summary && !args.general_strategy) {
       return text({ note: "Nothing to change.", notes: notes.length ? notes : void 0 });
     }
     let analysis;
@@ -183,7 +210,7 @@ const editDeckTool = {
     const addedDetail = added.length ? await queryCards(ctx.readDb, { names: [...new Set(added)] }, priceSource, preferredPrinting) : [];
     return text({
       deck_url: `https://manaramp.com/decks/${pushed.slug}`,
-      commander: newIdentity ? commanderNames[0] : void 0,
+      commander: newIdentity ? commanderNames.join(" + ") : void 0,
       // Brief views (2026-09-28): name/type/roles/price, no card text -- the reply only needs what changed.
       added: addedDetail.map((c) => {
         const { name, type_line, cmc, roles, price_usd } = toBriefPlanCard(c);
